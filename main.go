@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+var pauseContainerImage string = "registry.k8s.io/pause:3.10"
 var namespace string = "minipod.io"
 var containerdSocket string = "/run/containerd/containerd.sock"
 
@@ -39,20 +40,21 @@ type podSpec struct {
 }
 
 func main() {
-	args := os.Args
-	filePath := args[1]
+	runPauseContainer()
+	// args := os.Args
+	// filePath := args[1]
 
-	output, err := readYAMLManifest(filePath)
-	if err != 0 {
-		os.Exit(err)
-	}
-	output.runPauseContainer()
-	output.createContainer()
+	// output, err := readYAMLManifest(filePath)
+	// if err != 0 {
+	// 	os.Exit(err)
+	// }
+	// output.runPauseContainer()
+	// output.createContainer()
 
-	if os.Args[1] == "list" {
-		fmt.Fprint(os.Stdout, "Name\tRunning")
-		// listPods()
-	}
+	// if os.Args[1] == "list" {
+	// 	fmt.Fprint(os.Stdout, "Name\tRunning")
+	// 	// listPods()
+	// }
 }
 
 // func listPods() int {
@@ -60,8 +62,32 @@ func main() {
 // 	return contregistered
 // }
 
-func (pd *podSpec) runPauseContainer() {
-	pd.createContainer()
+func runPauseContainer() {
+	fmt.Println("Creating pause container now...")
+	client, err := containerd.New(containerdSocket)
+
+	if err != nil {
+		panic(err)
+	}
+
+	ctx := namespaces.WithNamespace(context.Background(), namespace)
+	fmt.Printf("Pulling %s....", pauseContainerImage)
+	image, err := client.Pull(ctx, fmt.Sprint("k8s.gcr.io/pause:3.10"), containerd.WithPullUnpack)
+	if err != nil {
+		panic(err)
+	}
+	_, err = client.NewContainer(ctx, "pod-pause",
+		containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", pauseContainerImage), image),
+		containerd.WithNewSpec(oci.WithImageConfig(image),
+			oci.WithProcessArgs("--ipc", "shareable")),
+	)
+
+	if err != nil {
+		panic(err)
+	}
+	defer client.Close()
+
+	fmt.Println("Container created")
 }
 
 func readYAMLManifest(manifest string) (*podSpec, int) {
