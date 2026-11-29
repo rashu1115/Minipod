@@ -7,7 +7,9 @@ import (
 
 	namespaces "github.com/containerd/containerd/namespaces"
 	containerd "github.com/containerd/containerd/v2/client"
+	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/oci"
+	"github.com/opencontainers/runtime-spec/specs-go"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -72,15 +74,17 @@ func runPauseContainer() {
 
 	ctx := namespaces.WithNamespace(context.Background(), namespace)
 	fmt.Printf("Pulling %s....", pauseContainerImage)
-	image, err := client.Pull(ctx, fmt.Sprint("k8s.gcr.io/pause:3.10"), containerd.WithPullUnpack)
+	image, err := client.Pull(ctx, "k8s.gcr.io/pause:3.10", containerd.WithPullUnpack)
 	if err != nil {
 		panic(err)
 	}
-	_, err = client.NewContainer(ctx, "pod-pause",
+	c, err := client.NewContainer(ctx, "pod-pause",
 		containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", pauseContainerImage), image),
 		containerd.WithNewSpec(oci.WithImageConfig(image),
-			oci.WithProcessArgs("--ipc", "shareable")),
+			oci.WithLinuxNamespace(specs.LinuxNamespace{Type: specs.IPCNamespace})),
 	)
+
+	c.NewTask(ctx, cio.NewCreator(cio.WithStdio))
 
 	if err != nil {
 		panic(err)
@@ -134,6 +138,8 @@ func (pd *podSpec) createContainer() {
 		containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", cnt.Image), image),
 		containerd.WithNewSpec(oci.WithImageConfig(image)),
 	)
+
+	//a task needs to be created
 
 	if err != nil {
 		panic(err)
