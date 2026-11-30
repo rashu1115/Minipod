@@ -1,4 +1,4 @@
-<img width="612" height="512" alt="image" src="https://github.com/user-attachments/assets/a9eec975-8e47-44f1-9cff-e2fcf03aa5a6" />
+<img width="1024" height="1024" alt="image" src="https://github.com/user-attachments/assets/08094cc5-18c2-4b45-ad62-8d9d70dd5c10" />
 
 A minimal Kubernetes Pod.
 - It takes a yaml manifest(see ./examples/).
