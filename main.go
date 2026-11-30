@@ -80,8 +80,10 @@ func runPauseContainer() {
 	}
 	c, err := client.NewContainer(ctx, "pod-pause",
 		containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", pauseContainerImage), image),
-		containerd.WithNewSpec(oci.WithImageConfig(image),
-			oci.WithLinuxNamespace(specs.LinuxNamespace{Type: specs.IPCNamespace})),
+		containerd.WithNewSpec(
+			oci.WithImageConfig(image),
+			oci.WithLinuxNamespace(specs.LinuxNamespace{Type: specs.IPCNamespace}),
+		),
 	)
 
 	c.NewTask(ctx, cio.NewCreator(cio.WithStdio))
