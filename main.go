@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 
@@ -38,26 +39,29 @@ type containerSpec struct {
 }
 
 type podSpec struct {
-	Name          string           `yaml:"name"`
-	ContainerSpec []*containerSpec `yaml:"containerSpec"`
+	Name                string           `yaml:"name"`
+	ContainerSpec       []*containerSpec `yaml:"containerSpec"`
+	pauseContainerSpace containerd.Container
 }
 
 func main() {
-	runPauseContainer()
-	// args := os.Args
-	// filePath := args[1]
+	args := os.Args
+	filePath := args[1]
 
-	// output, err := readYAMLManifest(filePath)
-	// if err != 0 {
-	// 	os.Exit(err)
-	// }
-	// output.runPauseContainer()
-	// output.createContainer()
+	output, err := readYAMLManifest(filePath)
+	if err != 0 {
+		os.Exit(err)
+	}
+	output.runPauseContainer()
+	if err := output.createContainer(); err != nil {
+		fmt.Printf("err:%v", err)
+		os.Exit(1)
+	}
 
-	// if os.Args[1] == "list" {
-	// 	fmt.Fprint(os.Stdout, "Name\tRunning")
-	// 	// listPods()
-	// }
+	if os.Args[1] == "list" {
+		fmt.Fprint(os.Stdout, "Name\tRunning")
+		// listPods()
+	}
 }
 
 // func listPods() int {
@@ -65,7 +69,7 @@ func main() {
 // 	return contregistered
 // }
 
-func runPauseContainer() {
+func (pd *podSpec) runPauseContainer() {
 	fmt.Println("Creating pause container now...")
 	client, err := containerd.New(containerdSocket)
 
@@ -96,6 +100,8 @@ func runPauseContainer() {
 	}
 	defer client.Close()
 
+	pd.pauseContainerSpace = c
+
 	fmt.Println("Container created")
 }
 
@@ -115,33 +121,43 @@ func readYAMLManifest(manifest string) (*podSpec, int) {
 	return &pd, 0
 }
 
-func (pd *podSpec) createContainer() {
+func (pd *podSpec) createContainer() error {
 	cnt := &containerSpec{}
 	spec := pd.ContainerSpec
 	if len(spec) == 0 {
-		os.Exit(1)
+		return errors.New("Spec no found")
 	}
 	for i := range spec {
-		cnt.Name = spec[i].Name
 		cnt.Image = spec[i].Image
 	}
 
 	fmt.Println("Creating container now...")
 	client, err := containerd.New(containerdSocket)
-
+	c, err := client.LoadContainer(context.Background(), pd.pauseContainerSpace.ID())
 	if err != nil {
-		panic(err)
+		return err
 	}
+	cTask, err := c.Task(context.Background(), nil)
+	if err != nil {
+		return err
+	}
+
+	pauseTaskIPCNamespace := fmt.Sprintf("/proc/%d/ns/ipc", cTask.Pid())
+	pauseTaskNetNamespace := fmt.Sprintf("/proc/%d/net/ns", cTask.Pid())
 
 	ctx := namespaces.WithNamespace(context.Background(), namespace)
 	fmt.Printf("Pulling %s....", cnt.Image)
-	image, err := client.Pull(ctx, fmt.Sprintf("docker.io/library/%s", cnt.Image), containerd.WithPullUnpack)
+	image, err := client.Pull(ctx, cnt.Image, containerd.WithPullUnpack)
 	if err != nil {
 		panic(err)
 	}
 	_, err = client.NewContainer(ctx, util.GenerateID(),
 		containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", cnt.Image), image),
-		containerd.WithNewSpec(oci.WithImageConfig(image)),
+		containerd.WithNewSpec(
+			oci.WithImageConfig(image),
+			oci.WithLinuxNamespace(specs.LinuxNamespace{Type: specs.IPCNamespace, Path: pauseTaskIPCNamespace}),
+			oci.WithLinuxNamespace(specs.LinuxNamespace{Type: specs.NetworkNamespace, Path: pauseTaskNetNamespace}),
+		),
 	)
 
 	//a task needs to be created
@@ -152,4 +168,6 @@ func (pd *podSpec) createContainer() {
 	defer client.Close()
 
 	fmt.Println("Container created")
+
+	return nil
 }
