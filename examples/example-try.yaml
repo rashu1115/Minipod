@@ -1,3 +1,5 @@
 containerSpec:
-  - name: "go-api-cont"
+  - name: "test-1"
+    image: "nginx:latest"
+  - name: "test-2"
     image: "nginx:latest"
