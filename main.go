@@ -20,8 +20,8 @@ var namespace string = "minipod.io"
 var containerdSocket string = "/run/containerd/containerd.sock"
 
 type (
-	upStatus   int
-	downStatus int
+	upStatus   bool
+	downStatus bool
 )
 
 type ports struct {
@@ -52,7 +52,11 @@ func main() {
 	if err != 0 {
 		os.Exit(err)
 	}
-	output.runPauseContainer()
+	if err := output.runPauseContainer(); err != nil {
+		fmt.Printf("err:%v", err)
+		os.Exit(1)
+	}
+
 	if err := output.createContainer(); err != nil {
 		fmt.Printf("err:%v", err)
 		os.Exit(1)
@@ -69,7 +73,7 @@ func main() {
 // 	return contregistered
 // }
 
-func (pd *podSpec) runPauseContainer() {
+func (pd *podSpec) runPauseContainer() error {
 	fmt.Println("Creating pause container now...")
 	client, err := containerd.New(containerdSocket)
 
@@ -83,7 +87,7 @@ func (pd *podSpec) runPauseContainer() {
 	if err != nil {
 		panic(err)
 	}
-	c, err := client.NewContainer(ctx, util.GenerateID(),
+	container, err := client.NewContainer(ctx, util.GenerateID(),
 		containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", pauseContainerImage), image),
 		containerd.WithNewSpec(
 			oci.WithImageConfig(image),
@@ -91,18 +95,32 @@ func (pd *podSpec) runPauseContainer() {
 		),
 	)
 
-	c.NewTask(ctx,
-		cio.NewCreator(cio.WithStdio),
-	)
-
+	task, err := container.NewTask(ctx, cio.NewCreator(cio.WithStdio))
 	if err != nil {
-		panic(err)
+		return err
 	}
+
+	exitStatusC, err := task.Wait(ctx)
+	if err != nil {
+		return err
+	}
+	go func() error {
+		x := <-exitStatusC
+		if x.Error() != nil {
+			return x.Error()
+		}
+		return nil
+	}()
+
+	task.Start(ctx)
+
 	defer client.Close()
 
-	pd.pauseContainerSpace = c
+	pd.pauseContainerSpace = container
 
 	fmt.Println("Container created")
+
+	return nil
 }
 
 func readYAMLManifest(manifest string) (*podSpec, int) {
@@ -125,49 +143,66 @@ func (pd *podSpec) createContainer() error {
 	cnt := &containerSpec{}
 	spec := pd.ContainerSpec
 	if len(spec) == 0 {
-		return errors.New("Spec no found")
+		return errors.New("Spec is empty")
 	}
 	for i := range spec {
 		cnt.Image = spec[i].Image
+
+		fmt.Println("Creating container now...")
+
+		client, err := containerd.New(containerdSocket)
+
+		pauseContainer, err := client.LoadContainer(context.Background(), pd.pauseContainerSpace.ID())
+		if err != nil {
+			return err
+		}
+		pauseContainerTask, err := pauseContainer.Task(context.Background(), nil)
+		if err != nil {
+			return err
+		}
+
+		pauseTaskIPCNamespace := fmt.Sprintf("/proc/%d/ns/ipc", pauseContainerTask.Pid())
+		pauseTaskNetNamespace := fmt.Sprintf("/proc/%d/net/ns", pauseContainerTask.Pid())
+
+		ctx := namespaces.WithNamespace(context.Background(), namespace)
+		fmt.Printf("Pulling %s....", cnt.Image)
+		image, err := client.Pull(ctx, cnt.Image, containerd.WithPullUnpack)
+		if err != nil {
+			panic(err)
+		}
+		container, err := client.NewContainer(ctx, util.GenerateID(),
+			containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", cnt.Image), image),
+			containerd.WithNewSpec(
+				oci.WithImageConfig(image),
+				oci.WithLinuxNamespace(specs.LinuxNamespace{Type: specs.IPCNamespace, Path: pauseTaskIPCNamespace}),
+				oci.WithLinuxNamespace(specs.LinuxNamespace{Type: specs.NetworkNamespace, Path: pauseTaskNetNamespace}),
+			),
+		)
+
+		task, err := container.NewTask(ctx, cio.NewCreator(cio.WithStdio))
+		if err != nil {
+			return err
+		}
+
+		exitStatusC, err := task.Wait(ctx)
+		if err != nil {
+			return err
+		}
+		go func() error {
+			x := <-exitStatusC
+			if x.Error() != nil {
+				return x.Error()
+			}
+			return nil
+		}()
+
+		task.Start(ctx)
+		cnt.up = true
+
+		defer client.Close()
+
+		fmt.Println("Container created")
 	}
-
-	fmt.Println("Creating container now...")
-	client, err := containerd.New(containerdSocket)
-	c, err := client.LoadContainer(context.Background(), pd.pauseContainerSpace.ID())
-	if err != nil {
-		return err
-	}
-	cTask, err := c.Task(context.Background(), nil)
-	if err != nil {
-		return err
-	}
-
-	pauseTaskIPCNamespace := fmt.Sprintf("/proc/%d/ns/ipc", cTask.Pid())
-	pauseTaskNetNamespace := fmt.Sprintf("/proc/%d/net/ns", cTask.Pid())
-
-	ctx := namespaces.WithNamespace(context.Background(), namespace)
-	fmt.Printf("Pulling %s....", cnt.Image)
-	image, err := client.Pull(ctx, cnt.Image, containerd.WithPullUnpack)
-	if err != nil {
-		panic(err)
-	}
-	_, err = client.NewContainer(ctx, util.GenerateID(),
-		containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", cnt.Image), image),
-		containerd.WithNewSpec(
-			oci.WithImageConfig(image),
-			oci.WithLinuxNamespace(specs.LinuxNamespace{Type: specs.IPCNamespace, Path: pauseTaskIPCNamespace}),
-			oci.WithLinuxNamespace(specs.LinuxNamespace{Type: specs.NetworkNamespace, Path: pauseTaskNetNamespace}),
-		),
-	)
-
-	//a task needs to be created
-
-	if err != nil {
-		panic(err)
-	}
-	defer client.Close()
-
-	fmt.Println("Container created")
 
 	return nil
 }
