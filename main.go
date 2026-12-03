@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	namespaces "github.com/containerd/containerd/namespaces"
+	"github.com/containerd/containerd/namespaces"
 	"github.com/containerd/containerd/pkg/cri/util"
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/cio"
@@ -24,18 +24,14 @@ type (
 	downStatus bool
 )
 
-type ports struct {
-	ContainerPorts int `yaml:"containerPorts"`
-}
-
 // get container spec from the manifest
 type containerSpec struct {
 	up       upStatus
 	down     downStatus
-	Name     string   `yaml:"name"`
-	Image    string   `yaml:"image"`
-	Commands []string `yaml:"commands"`
-	Ports    []*ports `yaml:"ports"`
+	Name     string
+	Image    string
+	Commands []string
+	Ports    []int
 }
 
 type podSpec struct {
@@ -45,20 +41,25 @@ type podSpec struct {
 	pauseCtx            context.Context
 }
 
+type pods struct {
+	PodsList []*podSpec `yaml:"pods"`
+}
+
 func main() {
 	args := os.Args
 	filePath := args[1]
 
-	output, err := readYAMLManifest(filePath)
+	podData, err := readYAMLManifest(filePath)
 	if err != 0 {
 		os.Exit(err)
 	}
-	if err := output.runPauseContainer(); err != nil {
+
+	if err := podData.PodsList[0].runPauseContainer(); err != nil {
 		fmt.Printf("err:%v", err)
 		os.Exit(1)
 	}
 
-	if err := output.createContainer(); err != nil {
+	if err := podData.PodsList[0].createContainer(); err != nil {
 		fmt.Printf("err:%v", err)
 		os.Exit(1)
 	}
@@ -67,6 +68,23 @@ func main() {
 		fmt.Fprint(os.Stdout, "Name\tRunning")
 		// listPods()
 	}
+}
+
+func readYAMLManifest(manifest string) (*pods, int) {
+	var pd pods
+	// var cnt containerSpec
+	data, err := os.ReadFile(manifest)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return nil, 1
+	}
+
+	if err := yaml.Unmarshal(data, &pd); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return nil, 1
+	}
+
+	return &pd, 0
 }
 
 // func listPods() int {
@@ -125,22 +143,6 @@ func (pd *podSpec) runPauseContainer() error {
 	return nil
 }
 
-func readYAMLManifest(manifest string) (*podSpec, int) {
-	var pd podSpec
-	data, err := os.ReadFile(manifest)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return nil, 1
-	}
-
-	if err := yaml.Unmarshal(data, &pd); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return nil, 1
-	}
-
-	return &pd, 0
-}
-
 func (pd *podSpec) createContainer() error {
 	cnt := &containerSpec{}
 	spec := pd.ContainerSpec
@@ -164,7 +166,7 @@ func (pd *podSpec) createContainer() error {
 		}
 
 		pauseTaskIPCNamespace := fmt.Sprintf("/proc/%d/ns/ipc", pauseContainerTask.Pid())
-		pauseTaskNetNamespace := fmt.Sprintf("/proc/%d/net/ns", pauseContainerTask.Pid())
+		pauseTaskNetNamespace := fmt.Sprintf("/proc/%d/ns/net", pauseContainerTask.Pid())
 
 		ctx := namespaces.WithNamespace(context.Background(), namespace)
 		fmt.Printf("Pulling %s....", cnt.Image)
