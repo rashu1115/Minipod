@@ -42,6 +42,7 @@ type podSpec struct {
 	Name                string           `yaml:"name"`
 	ContainerSpec       []*containerSpec `yaml:"containerSpec"`
 	pauseContainerSpace containerd.Container
+	pauseCtx            context.Context
 }
 
 func main() {
@@ -78,14 +79,14 @@ func (pd *podSpec) runPauseContainer() error {
 	client, err := containerd.New(containerdSocket)
 
 	if err != nil {
-		panic(err)
+		return err
 	}
 
 	ctx := namespaces.WithNamespace(context.Background(), namespace)
 	fmt.Printf("Pulling %s....", pauseContainerImage)
 	image, err := client.Pull(ctx, "k8s.gcr.io/pause:3.10", containerd.WithPullUnpack)
 	if err != nil {
-		panic(err)
+		return err
 	}
 	container, err := client.NewContainer(ctx, util.GenerateID(),
 		containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", pauseContainerImage), image),
@@ -117,6 +118,7 @@ func (pd *podSpec) runPauseContainer() error {
 	defer client.Close()
 
 	pd.pauseContainerSpace = container
+	pd.pauseCtx = ctx
 
 	fmt.Println("Container created")
 
@@ -152,11 +154,11 @@ func (pd *podSpec) createContainer() error {
 
 		client, err := containerd.New(containerdSocket)
 
-		pauseContainer, err := client.LoadContainer(context.Background(), pd.pauseContainerSpace.ID())
+		pauseContainer, err := client.LoadContainer(pd.pauseCtx, pd.pauseContainerSpace.ID())
 		if err != nil {
 			return err
 		}
-		pauseContainerTask, err := pauseContainer.Task(context.Background(), nil)
+		pauseContainerTask, err := pauseContainer.Task(pd.pauseCtx, nil)
 		if err != nil {
 			return err
 		}
@@ -166,9 +168,9 @@ func (pd *podSpec) createContainer() error {
 
 		ctx := namespaces.WithNamespace(context.Background(), namespace)
 		fmt.Printf("Pulling %s....", cnt.Image)
-		image, err := client.Pull(ctx, cnt.Image, containerd.WithPullUnpack)
+		image, err := client.Pull(ctx, fmt.Sprintf("docker.io/library/%s", cnt.Image), containerd.WithPullUnpack)
 		if err != nil {
-			panic(err)
+			return err
 		}
 		container, err := client.NewContainer(ctx, util.GenerateID(),
 			containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", cnt.Image), image),
