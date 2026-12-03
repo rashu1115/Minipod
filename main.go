@@ -6,6 +6,7 @@ import (
 	"os"
 
 	namespaces "github.com/containerd/containerd/namespaces"
+	"github.com/containerd/containerd/pkg/cri/util"
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/oci"
@@ -78,7 +79,7 @@ func runPauseContainer() {
 	if err != nil {
 		panic(err)
 	}
-	c, err := client.NewContainer(ctx, "pod-pause",
+	c, err := client.NewContainer(ctx, util.GenerateID(),
 		containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", pauseContainerImage), image),
 		containerd.WithNewSpec(
 			oci.WithImageConfig(image),
@@ -86,7 +87,9 @@ func runPauseContainer() {
 		),
 	)
 
-	c.NewTask(ctx, cio.NewCreator(cio.WithStdio))
+	c.NewTask(ctx,
+		cio.NewCreator(cio.WithStdio),
+	)
 
 	if err != nil {
 		panic(err)
@@ -136,7 +139,7 @@ func (pd *podSpec) createContainer() {
 	if err != nil {
 		panic(err)
 	}
-	_, err = client.NewContainer(ctx, cnt.Name,
+	_, err = client.NewContainer(ctx, util.GenerateID(),
 		containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", cnt.Image), image),
 		containerd.WithNewSpec(oci.WithImageConfig(image)),
 	)
