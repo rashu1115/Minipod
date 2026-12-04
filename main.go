@@ -28,10 +28,10 @@ type (
 type containerSpec struct {
 	up       upStatus
 	down     downStatus
-	Name     string
-	Image    string
-	Commands []string
-	Ports    []int
+	Name     string   `yaml:"name"`
+	Image    string   `yaml:"image"`
+	Commands []string `yaml:"commands"`
+	Ports    []int    `yaml:"ports"`
 }
 
 type podSpec struct {
