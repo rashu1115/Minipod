@@ -106,13 +106,17 @@ func (pd *podSpec) runPauseContainer() error {
 	if err != nil {
 		return err
 	}
-	container, err := client.NewContainer(ctx, util.GenerateID(),
-		containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", pauseContainerImage), image),
+	contId := util.GenerateID()
+	container, err := client.NewContainer(ctx, contId,
+		containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", contId), image),
 		containerd.WithNewSpec(
 			oci.WithImageConfig(image),
 			oci.WithLinuxNamespace(specs.LinuxNamespace{Type: specs.IPCNamespace}),
 		),
 	)
+	if err != nil {
+		return err
+	}
 
 	task, err := container.NewTask(ctx, cio.NewCreator(cio.WithStdio))
 	if err != nil {
@@ -144,13 +148,12 @@ func (pd *podSpec) runPauseContainer() error {
 }
 
 func (pd *podSpec) createContainer() error {
-	cnt := &containerSpec{}
 	spec := pd.ContainerSpec
+	fmt.Println(len(spec))
 	if len(spec) == 0 {
 		return errors.New("Spec is empty")
 	}
 	for i := range spec {
-		cnt.Image = spec[i].Image
 
 		fmt.Println("Creating container now...")
 
@@ -169,19 +172,25 @@ func (pd *podSpec) createContainer() error {
 		pauseTaskNetNamespace := fmt.Sprintf("/proc/%d/ns/net", pauseContainerTask.Pid())
 
 		ctx := namespaces.WithNamespace(context.Background(), namespace)
-		fmt.Printf("Pulling %s....", cnt.Image)
-		image, err := client.Pull(ctx, fmt.Sprintf("docker.io/library/%s", cnt.Image), containerd.WithPullUnpack)
+		fmt.Printf("Pulling %s....", spec[i].Image)
+		image, err := client.Pull(ctx, fmt.Sprintf("docker.io/library/%s", spec[i].Image), containerd.WithPullUnpack)
 		if err != nil {
 			return err
 		}
-		container, err := client.NewContainer(ctx, util.GenerateID(),
-			containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", cnt.Image), image),
+
+		contId := util.GenerateID()
+		container, err := client.NewContainer(ctx, contId,
+			containerd.WithNewSnapshot(fmt.Sprintf("%s-snapshot", contId), image),
 			containerd.WithNewSpec(
 				oci.WithImageConfig(image),
 				oci.WithLinuxNamespace(specs.LinuxNamespace{Type: specs.IPCNamespace, Path: pauseTaskIPCNamespace}),
 				oci.WithLinuxNamespace(specs.LinuxNamespace{Type: specs.NetworkNamespace, Path: pauseTaskNetNamespace}),
 			),
 		)
+
+		if err != nil {
+			return err
+		}
 
 		task, err := container.NewTask(ctx, cio.NewCreator(cio.WithStdio))
 		if err != nil {
@@ -201,7 +210,7 @@ func (pd *podSpec) createContainer() error {
 		}()
 
 		task.Start(ctx)
-		cnt.up = true
+		spec[i].up = true
 
 		defer client.Close()
 
