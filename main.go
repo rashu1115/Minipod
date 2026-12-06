@@ -49,7 +49,7 @@ func main() {
 	var podData *pods
 	switch os.Args[1] {
 	case "--file":
-		filePath := os.Args[1]
+		filePath := os.Args[2]
 		podData, err := readYAMLManifest(filePath)
 		if err != 0 {
 			os.Exit(err)
