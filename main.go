@@ -46,27 +46,30 @@ type pods struct {
 }
 
 func main() {
-	args := os.Args
-	filePath := args[1]
+	var podData *pods
+	switch os.Args[1] {
+	case "--file":
+		filePath := os.Args[1]
+		podData, err := readYAMLManifest(filePath)
+		if err != 0 {
+			os.Exit(err)
+		}
 
-	podData, err := readYAMLManifest(filePath)
-	if err != 0 {
-		os.Exit(err)
-	}
+		if err := podData.PodsList[0].runPauseContainer(); err != nil {
+			fmt.Printf("err:%v", err)
+			os.Exit(1)
+		}
 
-	if err := podData.PodsList[0].runPauseContainer(); err != nil {
-		fmt.Printf("err:%v", err)
-		os.Exit(1)
-	}
-
-	if err := podData.PodsList[0].createContainer(); err != nil {
-		fmt.Printf("err:%v", err)
-		os.Exit(1)
-	}
-
-	if os.Args[1] == "list" {
-		fmt.Fprint(os.Stdout, "Name\tRunning")
-		// listPods()
+		if err := podData.PodsList[0].createContainer(); err != nil {
+			fmt.Printf("err:%v", err)
+			os.Exit(1)
+		}
+	case "list":
+		if podData == nil {
+			fmt.Fprint(os.Stdout, "No pods registered\n")
+		} else {
+			podData.listPods()
+		}
 	}
 }
 
@@ -87,10 +90,13 @@ func readYAMLManifest(manifest string) (*pods, int) {
 	return &pd, 0
 }
 
-// func listPods() int {
-// 	contregistered := len(podList)
-// 	return contregistered
-// }
+func (pd *pods) listPods() {
+	podsRegistered := len(pd.PodsList)
+	for i := range podsRegistered {
+		fmt.Fprint(os.Stdout, "Name\tReady\tStatus")
+		fmt.Fprintf(os.Stdout, "%s\t%d\t%s", pd.PodsList[i].Name, len(pd.PodsList[i].ContainerSpec), "up")
+	}
+}
 
 func (pd *podSpec) runPauseContainer() error {
 	fmt.Println("Creating pause container now...")
