@@ -5,6 +5,13 @@ import (
 	"os"
 )
 
+var url string = "http://localhost"
+
+type req struct {
+	File    string `json:"file"`
+	PodName string `json:"pod_name"`
+}
+
 func main() {
 	switch os.Args[1] {
 	case "create":
@@ -14,10 +21,17 @@ func main() {
 		}
 
 		filepath := os.Args[2]
-		return filepath
+		r := &req{File: filepath}
+		sendJSON(r)
 	case "list":
 		fmt.Fprint(os.Stdout, "usage: minipod list")
 	case "delete":
 		fmt.Fprint(os.Stdout, "usage: minipod delete <pod-name>")
+	}
+}
+
+func sendJSON(r *req) {
+	if r.File == "" {
+
 	}
 }
