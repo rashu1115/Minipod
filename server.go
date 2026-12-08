@@ -21,7 +21,7 @@ func main() {
 
 	http.HandleFunc("/pods/create", createRequests)
 	http.HandleFunc("/pods/list", listRequests)
-	http.HandleFunc("/pods/delete/{pod_name}", deleteRequests)
+	http.HandleFunc("/pods/delete/", deleteRequests)
 
 	if err := http.Serve(socket, nil); err != nil {
 		fmt.Fprint(os.Stderr, err.Error())
@@ -34,19 +34,23 @@ func createRequests(w http.ResponseWriter, r *http.Request) {
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
 	}
 
 	pod, err := readYAMLManifest(req.File)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
 	}
 
 	if err = pod.runPauseContainer(); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
 	}
 
 	if err = pod.createContainer(); err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
+		return
 	}
 }
 
