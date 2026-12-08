@@ -19,27 +19,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	// for {
-	// 	conn, err := socket.Accept()
-	// 	if err != nil {
-	// 		fmt.Fprint(os.Stdout, err.Error())
-	// 		os.Exit(1)
-	// 	}
-
-	// 	defer conn.Close()
-
-	// 	buf := make([]byte, 4096)
-	// 	n, err := conn.Read(buf)
-	// 	if n == 0 {
-	// 		fmt.Fprintf(os.Stdout, "No data received from %v", conn.LocalAddr().String())
-	// 		os.Exit(1)
-	// 	}
-	// 	if err != nil {
-	// 		fmt.Fprint(os.Stdout, err.Error())
-	// 		os.Exit(1)
-	// 	}
-	// }
-
 	http.HandleFunc("/pods/create", createRequests)
 	http.HandleFunc("/pods/list", listRequests)
 	http.HandleFunc("/pods/delete/{pod_name}", deleteRequests)
