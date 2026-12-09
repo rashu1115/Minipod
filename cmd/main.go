@@ -14,56 +14,70 @@ var urlCreate string = "http://localhost/pods/create"
 var urlList string = "http://localhost/pods/list"
 var urlDelete string = "http://localhost/pods/delete/"
 
-type req struct {
-	File    string `json:"file"`
+type request struct {
+	File    string `json:"filepath"`
 	PodName string `json:"pod_name"`
+}
+
+type response struct {
+	Message string `json:"msg"`
 }
 
 func main() {
 	switch os.Args[1] {
 	case "create":
 		if os.Args[2] != "--file" {
-			fmt.Fprint(os.Stdout, "usage: minipod create --file <filename>")
+			fmt.Fprint(os.Stdout, "usage: minipod create --file <filename>\n")
 			os.Exit(1)
 		}
 
 		filepath := os.Args[2]
-		r := &req{File: filepath}
-		sendJSON(r)
+		r := &request{File: filepath}
+		if err := sendJSON(r); err != nil {
+			printError(err)
+		}
 	case "list":
-		fmt.Fprint(os.Stdout, "usage: minipod list")
+		fmt.Fprint(os.Stdout, "usage: minipod list\n")
 	case "delete":
-		fmt.Fprint(os.Stdout, "usage: minipod delete <pod-name>")
+		fmt.Fprint(os.Stdout, "usage: minipod delete <pod-name>\n")
 	}
 }
 
 var client = &http.Client{}
 
-func sendJSON(r *req) error {
-	jsonData, err := json.Marshal(r)
+func printError(err error) {
+	fmt.Fprintf(os.Stderr, "Err:%s", err.Error())
+}
+
+func sendJSON(req *request) error {
+	jsonData, err := json.Marshal(req)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest(http.MethodPost, urlCreate, bytes.NewBuffer(jsonData))
-	if err != nil {
-		return err
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := client.Do(req)
+	reqMade, err := http.NewRequest(http.MethodPost, urlCreate, bytes.NewBuffer(jsonData))
 	if err != nil {
 		return err
 	}
 
-	buf, err := io.ReadAll(req.Body)
-	body := string(buf)
+	reqMade.Header.Set("Content-Type", "application/json")
+	reqMade.Header.Set("Accept", "application/json")
 
-	defer resp.Body.Close()
+	respMade, err := client.Do(reqMade)
+	if err != nil {
+		return err
+	}
 
-	if resp.StatusCode != http.StatusOK {
-		return errors.New(body)
+	var resp response
+
+	buf, err := io.ReadAll(respMade.Body)
+	if respMade.StatusCode != http.StatusOK {
+		return errors.New(string(buf))
+	}
+
+	defer respMade.Body.Close()
+
+	if err := json.Unmarshal(buf, &resp); err != nil {
+		return errors.New(err.Error())
 	}
 
 	return nil

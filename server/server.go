@@ -9,10 +9,16 @@ import (
 )
 
 type request struct {
-	File string `json:"filepath"`
+	File    string `json:"filepath"`
+	PodName string `json:"pod_name"`
+}
+
+type resp struct {
+	Message string `json:"msg"`
 }
 
 func main() {
+	os.RemoveAll(minipodSocketFile)
 	socket, err := net.Listen("unix", minipodSocketFile)
 	if err != nil {
 		fmt.Fprint(os.Stdout, err.Error())
@@ -23,6 +29,7 @@ func main() {
 	http.HandleFunc("/pods/list", listRequests)
 	http.HandleFunc("/pods/delete/", deleteRequests)
 
+	fmt.Println("Server starting...")
 	if err := http.Serve(socket, nil); err != nil {
 		fmt.Fprint(os.Stderr, err.Error())
 		os.Exit(1)
@@ -34,6 +41,11 @@ func createRequests(w http.ResponseWriter, r *http.Request) {
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if req.File == "" {
+		http.Error(w, "Filepath is not given", http.StatusBadRequest)
 		return
 	}
 
@@ -52,6 +64,11 @@ func createRequests(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
+
+	w.WriteHeader(http.StatusOK)
+	// can return pod.Name
+	res := &resp{Message: "Pod created successully"}
+	json.NewEncoder(w).Encode(&res)
 }
 
 func listRequests(w http.ResponseWriter, r *http.Request) {
@@ -59,5 +76,10 @@ func listRequests(w http.ResponseWriter, r *http.Request) {
 }
 
 func deleteRequests(w http.ResponseWriter, r *http.Request) {
-	//call create container here
+	var req request
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
 }
