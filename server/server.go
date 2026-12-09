@@ -8,6 +8,8 @@ import (
 	"os"
 )
 
+var minipodSocketFile string = "/tmp/minpd.sock"
+
 type request struct {
 	File    string `json:"filepath"`
 	PodName string `json:"pod_name"`

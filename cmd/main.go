@@ -2,17 +2,21 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 )
 
-var urlCreate string = "http://localhost/pods/create"
-var urlList string = "http://localhost/pods/list"
-var urlDelete string = "http://localhost/pods/delete/"
+var minipodSocketFile string = "/tmp/minpd.sock"
+
+var urlCreate string = "http://unix/pods/create"
+var urlList string = "http://unix/pods/list"
+var urlDelete string = "http://unix/pods/delete/"
 
 type request struct {
 	File    string `json:"filepath"`
@@ -26,10 +30,10 @@ type response struct {
 func main() {
 	switch os.Args[1] {
 	case "create":
-		if os.Args[2] != "--file" {
-			fmt.Fprint(os.Stdout, "usage: minipod create --file <filename>\n")
-			os.Exit(1)
-		}
+		// if os.Args[2] != "--file" {
+		// 	fmt.Fprint(os.Stdout, "usage: minipod create --file <filename>\n")
+		// 	os.Exit(1)
+		// }
 
 		filepath := os.Args[2]
 		r := &request{File: filepath}
@@ -43,7 +47,14 @@ func main() {
 	}
 }
 
-var client = &http.Client{}
+var client = &http.Client{
+	Transport: &http.Transport{
+		DialContext: func(ctx context.Context, network string, addr string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", minipodSocketFile)
+		},
+	},
+}
 
 func printError(err error) {
 	fmt.Fprintf(os.Stderr, "Err:%s", err.Error())

@@ -18,7 +18,6 @@ import (
 var pauseContainerImage string = "registry.k8s.io/pause:3.10"
 var namespace string = "minipod.io"
 var containerdSocket string = "/run/containerd/containerd.sock"
-var minipodSocketFile string = "/tmp/minpd.sock"
 
 type (
 	upStatus   bool
