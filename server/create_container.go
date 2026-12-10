@@ -61,15 +61,6 @@ func readYAMLManifest(manifest string) (*Pod, error) {
 	return &pd, nil
 }
 
-// Lists the pods and the associated number of the running containers with it
-func (pd *PodSpec) ListPods() {
-	// podsRegistered := len(pd.PodsList)
-	// for i := range podsRegistered {
-	// 	fmt.Fprint(os.Stdout, "Name\tReady\tStatus")
-	// 	fmt.Fprintf(os.Stdout, "%s\t%d\t%s", pd.PodsList[i].Name, len(pd.PodsList[i].ContainerSpec), "up")
-	// }
-}
-
 // Sets up the Pause container
 func (pd *PodSpec) runPauseContainer() error {
 	fmt.Println("Creating pause container now...")
@@ -128,11 +119,11 @@ func (pd *PodSpec) runPauseContainer() error {
 
 // creates n containers, each container joins the pause containers
 // Network and IPC namespace
-func (pd *PodSpec) createContainer() error {
+func (pd *PodSpec) createContainer() (string, error) {
 	spec := pd.ContainerSpec
 	fmt.Println(len(spec))
 	if len(spec) == 0 {
-		return errors.New("Spec is empty")
+		return "", errors.New("Spec is empty")
 	}
 	for i := range spec {
 
@@ -142,11 +133,13 @@ func (pd *PodSpec) createContainer() error {
 
 		pauseContainer, err := client.LoadContainer(pd.pauseCtx, pd.pauseContainerSpace.ID())
 		if err != nil {
-			return err
+			spec[i].down = true
+			return "", err
 		}
 		pauseContainerTask, err := pauseContainer.Task(pd.pauseCtx, nil)
 		if err != nil {
-			return err
+			spec[i].down = true
+			return "", err
 		}
 
 		pauseTaskIPCNamespace := fmt.Sprintf("/proc/%d/ns/ipc", pauseContainerTask.Pid())
@@ -156,7 +149,8 @@ func (pd *PodSpec) createContainer() error {
 		fmt.Printf("Pulling %s....", spec[i].Image)
 		image, err := client.Pull(ctx, fmt.Sprintf("docker.io/library/%s", spec[i].Image), containerd.WithPullUnpack)
 		if err != nil {
-			return err
+			spec[i].down = true
+			return "", err
 		}
 
 		contId := util.GenerateID()
@@ -170,17 +164,20 @@ func (pd *PodSpec) createContainer() error {
 		)
 
 		if err != nil {
-			return err
+			spec[i].down = true
+			return "", err
 		}
 
 		task, err := container.NewTask(ctx, cio.NewCreator(cio.WithStdio))
 		if err != nil {
-			return err
+			spec[i].down = true
+			return "", err
 		}
 
 		exitStatusC, err := task.Wait(ctx)
 		if err != nil {
-			return err
+			spec[i].down = true
+			return "", err
 		}
 		go func() error {
 			x := <-exitStatusC
@@ -198,5 +195,35 @@ func (pd *PodSpec) createContainer() error {
 		fmt.Println("Container created")
 	}
 
-	return nil
+	return fmt.Sprintf("pods/%s created successfully", pd.Name), nil
+}
+
+// Lists the pods and the associated number of the running containers with it
+// func (pd *Pod) listPods() {
+// 	pods := make(map[string]map[int]string, 0)
+
+// 	podsRegistered := len(pd.Pods)
+// 	for i := range podsRegistered {
+// 		r := 0
+// 		for j := range pd.Pods[i].ContainerSpec {
+// 			if pd.Pods[i].ContainerSpec[j].up == true {
+// 				r++
+// 			}
+// 		}
+// 		pods[pd.Pods[i].Name] = r
+// 		status = append(status, "up")
+// 	}
+
+// 	return pods, ready, status
+// }
+
+func (pd *Pod) deleteContainer(pod string) (string, error) {
+	for i := range pd.Pods {
+		if pd.Pods[i].Name == pod {
+			break
+		} else {
+			return "Given pod does not exist", nil
+		}
+	}
+	return "", nil
 }

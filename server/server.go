@@ -17,6 +17,18 @@ type request struct {
 
 type resp struct {
 	Message string `json:"msg"`
+	PodName string `json:"pod_name"`
+}
+
+type List struct {
+	Name   string `json:"name"`
+	Total  int    `json:"total"`
+	Ready  int    `json:"ready"`
+	Status string `json:"status"`
+}
+
+type listPods struct {
+	Pods map[string]List `json:"pods"`
 }
 
 func main() {
@@ -62,14 +74,15 @@ func createRequests(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err = pod.Pods[0].createContainer(); err != nil {
+	podName, err := pod.Pods[0].createContainer()
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
 
 	w.WriteHeader(http.StatusOK)
 	// can return pod.Name
-	res := &resp{Message: "Pod created successully"}
+	res := &resp{Message: "Pod created successully", PodName: podName}
 	json.NewEncoder(w).Encode(&res)
 }
 
