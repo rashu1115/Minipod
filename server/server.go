@@ -57,12 +57,12 @@ func createRequests(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err = pod.runPauseContainer(); err != nil {
+	if err = pod.Pods[0].runPauseContainer(); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	if err = pod.createContainer(); err != nil {
+	if err = pod.Pods[0].createContainer(); err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}

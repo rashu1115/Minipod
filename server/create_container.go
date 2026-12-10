@@ -41,9 +41,13 @@ type PodSpec struct {
 	pauseCtx            context.Context
 }
 
+type Pod struct {
+	Pods []*PodSpec `yaml:"pods"`
+}
+
 // Takes in the filepath, converts the yaml file to Go struct
-func readYAMLManifest(manifest string) (*PodSpec, error) {
-	var pd PodSpec
+func readYAMLManifest(manifest string) (*Pod, error) {
+	var pd Pod
 	// var cnt containerSpec
 	data, err := os.ReadFile(manifest)
 	if err != nil {
