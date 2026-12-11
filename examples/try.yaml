@@ -1,0 +1,4 @@
+name: nginx-pod
+containerSpec:
+  - name: nginx-cont
+    image: nginx:latest

@@ -65,9 +65,9 @@ func main() {
 			printError(err)
 			os.Exit(1)
 		}
-		fmt.Fprintf(os.Stdout, "NAME\tREADY\tSTATUS\n")
+		fmt.Fprintf(os.Stdout, "NAME\t\tREADY\t\tSTATUS\n")
 		for i := range l.Pods {
-			fmt.Fprintf(os.Stdout, "%s\t%d/%d\t%s\n", l.Pods[i].Name, l.Pods[i].Total, l.Pods[i].Ready, l.Pods[i].Status)
+			fmt.Fprintf(os.Stdout, "%s\t\t%d/%d\t\t%s\n", l.Pods[i].Name, l.Pods[i].Total, l.Pods[i].Ready, l.Pods[i].Status)
 		}
 
 	case "delete":
