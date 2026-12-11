@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"syscall"
+	"time"
 
 	"github.com/containerd/containerd/namespaces"
 	"github.com/containerd/containerd/pkg/cri/util"
@@ -26,12 +28,15 @@ type (
 
 // get container spec from the manifest
 type containerSpec struct {
-	up       upStatus
-	down     downStatus
-	Name     string   `yaml:"name"`
-	Image    string   `yaml:"image"`
-	Commands []string `yaml:"commands"`
-	Ports    []int    `yaml:"ports"`
+	up             upStatus
+	down           downStatus
+	Name           string   `yaml:"name"`
+	Image          string   `yaml:"image"`
+	Commands       []string `yaml:"commands"`
+	Ports          []int    `yaml:"ports"`
+	containerSpace containerd.Container
+	containerTask  containerd.Task
+	containerCtx   context.Context
 }
 
 type PodSpec struct {
@@ -41,14 +46,9 @@ type PodSpec struct {
 	pauseCtx            context.Context
 }
 
-type Pod struct {
-	Pods []*PodSpec `yaml:"pods"`
-}
-
 // Takes in the filepath, converts the yaml file to Go struct
-func readYAMLManifest(manifest string) (*Pod, error) {
-	var pd Pod
-	// var cnt containerSpec
+func readYAMLManifest(manifest string) (*PodSpec, error) {
+	var pd PodSpec
 	data, err := os.ReadFile(manifest)
 	if err != nil {
 		return nil, err
@@ -189,41 +189,36 @@ func (pd *PodSpec) createContainer() (string, error) {
 
 		task.Start(ctx)
 		spec[i].up = true
+		spec[i].containerCtx = ctx
+		spec[i].containerSpace = container
+		spec[i].containerTask = task
 
 		defer client.Close()
 
 		fmt.Println("Container created")
 	}
 
-	return fmt.Sprintf("pods/%s created successfully", pd.Name), nil
+	return pd.Name, nil
 }
 
-// Lists the pods and the associated number of the running containers with it
-// func (pd *Pod) listPods() {
-// 	pods := make(map[string]map[int]string, 0)
+func (pd *PodSpec) deleteContainer() (string, error) {
 
-// 	podsRegistered := len(pd.Pods)
-// 	for i := range podsRegistered {
-// 		r := 0
-// 		for j := range pd.Pods[i].ContainerSpec {
-// 			if pd.Pods[i].ContainerSpec[j].up == true {
-// 				r++
-// 			}
-// 		}
-// 		pods[pd.Pods[i].Name] = r
-// 		status = append(status, "up")
-// 	}
+	spec := pd.ContainerSpec
 
-// 	return pods, ready, status
-// }
+	for i := range spec {
+		if err := spec[i].containerTask.Kill(spec[i].containerCtx, syscall.SIGTERM); err != nil {
+			return "", err
+		}
 
-func (pd *Pod) deleteContainer(pod string) (string, error) {
-	for i := range pd.Pods {
-		if pd.Pods[i].Name == pod {
-			break
-		} else {
-			return "Given pod does not exist", nil
+		time.Sleep(time.Second * 5)
+
+		_, err := spec[i].containerTask.Delete(spec[i].containerCtx)
+		if err != nil {
+			return "", err
+		}
+		if err := spec[i].containerSpace.Delete(spec[i].containerCtx, containerd.WithSnapshotCleanup); err != nil {
+			return "", err
 		}
 	}
-	return "", nil
+	return pd.Name, nil
 }

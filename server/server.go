@@ -27,11 +27,19 @@ type List struct {
 	Status string `json:"status"`
 }
 
-type listPods struct {
-	Pods map[string]List `json:"pods"`
+type ListPods struct {
+	Pods []List `json:"pods"`
+}
+
+type activePod struct {
+	pods []*PodSpec
 }
 
 func main() {
+
+	srv := &activePod{
+		pods: make([]*PodSpec, 0),
+	}
 	os.RemoveAll(minipodSocketFile)
 	socket, err := net.Listen("unix", minipodSocketFile)
 	if err != nil {
@@ -39,9 +47,9 @@ func main() {
 		os.Exit(1)
 	}
 
-	http.HandleFunc("/pods/create", createRequests)
-	http.HandleFunc("/pods/list", listRequests)
-	http.HandleFunc("/pods/delete/", deleteRequests)
+	http.HandleFunc("/pods/create", srv.createRequests)
+	http.HandleFunc("/pods/list", srv.listRequests)
+	http.HandleFunc("/pods/delete/", srv.deleteRequests)
 
 	fmt.Println("Server starting...")
 	if err := http.Serve(socket, nil); err != nil {
@@ -50,7 +58,7 @@ func main() {
 	}
 }
 
-func createRequests(w http.ResponseWriter, r *http.Request) {
+func (p *activePod) createRequests(w http.ResponseWriter, r *http.Request) {
 	var req request
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -63,38 +71,79 @@ func createRequests(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pod, err := readYAMLManifest(req.File)
+	pd, err := readYAMLManifest(req.File)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	if err = pod.Pods[0].runPauseContainer(); err != nil {
+	if err = pd.runPauseContainer(); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	podName, err := pod.Pods[0].createContainer()
+	podName, err := pd.createContainer()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
 
+	p.pods = append(p.pods, pd)
+
 	w.WriteHeader(http.StatusOK)
-	// can return pod.Name
 	res := &resp{Message: "Pod created successully", PodName: podName}
-	json.NewEncoder(w).Encode(&res)
+	if err := json.NewEncoder(w).Encode(&res); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 }
 
-func listRequests(w http.ResponseWriter, r *http.Request) {
-	//call create container here
+// Lists the pods and the associated number of the running containers with it
+func (p *activePod) listRequests(w http.ResponseWriter, r *http.Request) {
+	var list List
+	var l ListPods
+
+	for i := range p.pods {
+		list.Name = p.pods[i].Name
+		list.Total = len(p.pods[i].ContainerSpec)
+		r := 0
+		for j := range p.pods[i].ContainerSpec {
+			if p.pods[i].ContainerSpec[j].up == true {
+				r++
+			}
+		}
+		list.Ready = r
+		list.Status = "up"
+
+		l.Pods = append(l.Pods, list)
+	}
+
+	w.WriteHeader(http.StatusOK)
+	if err := json.NewEncoder(w).Encode(&l); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 }
 
-func deleteRequests(w http.ResponseWriter, r *http.Request) {
+func (p *activePod) deleteRequests(w http.ResponseWriter, r *http.Request) {
 	var req request
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
+	for i := range p.pods {
+		if p.pods[i].Name == req.PodName {
+			podName, err := p.pods[i].deleteContainer()
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusNotFound)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			res := &resp{Message: "Pod deleted successully", PodName: podName}
+			json.NewEncoder(w).Encode(&res)
+			return
+		}
+	}
+	http.Error(w, "the pod does not exist", http.StatusNotFound)
 }

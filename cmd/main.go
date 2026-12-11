@@ -35,29 +35,53 @@ type List struct {
 }
 
 type listPods struct {
-	Pods map[string]List `json:"pods"`
+	Pods []List `json:"pods"`
 }
 
 func main() {
 	switch os.Args[1] {
 	case "create":
 		if os.Args[2] != "--file" {
-			fmt.Fprint(os.Stdout, "usage: minipod create --file <filename>\n")
+			fmt.Fprint(os.Stdout, "usage: minipod create --file <filepath>\n")
 			os.Exit(1)
 		}
 
 		filepath := os.Args[3]
 		r := &request{File: filepath}
-		message, err := sendJSON(r)
+		message, err := sendContainerJSON(r)
 		if err != nil {
 			printError(err)
 			os.Exit(1)
 		}
-		fmt.Fprint(os.Stdout, message)
+		fmt.Fprint(os.Stdout, message, "\n")
+
 	case "list":
-		fmt.Fprint(os.Stdout, "usage: minipod list\n")
+		if len(os.Args) > 2 {
+			fmt.Fprint(os.Stdout, "usage: minipod list\n")
+			os.Exit(1)
+		}
+		l, err := sendListJson()
+		if err != nil {
+			printError(err)
+			os.Exit(1)
+		}
+		fmt.Fprintf(os.Stdout, "NAME\tREADY\tSTATUS\n")
+		for i := range l.Pods {
+			fmt.Fprintf(os.Stdout, "%s\t%d/%d\t%s\n", l.Pods[i].Name, l.Pods[i].Total, l.Pods[i].Ready, l.Pods[i].Status)
+		}
+
 	case "delete":
-		fmt.Fprint(os.Stdout, "usage: minipod delete <pod-name>\n")
+		if len(os.Args) < 2 {
+			fmt.Fprint(os.Stderr, "usage: minipod delete <pod-name>\n")
+			os.Exit(1)
+		}
+		podName := os.Args[2]
+		r := &request{PodName: podName}
+		message, err := sendContainerJSON(r)
+		if err != nil {
+			printError(err)
+		}
+		fmt.Fprint(os.Stdout, message)
 	}
 }
 
@@ -74,7 +98,7 @@ func printError(err error) {
 	fmt.Fprintf(os.Stderr, "Err:%s", err.Error())
 }
 
-func sendJSON(req *request) (string, error) {
+func sendContainerJSON(req *request) (string, error) {
 	jsonData, err := json.Marshal(req)
 	if err != nil {
 		return "", err
@@ -106,4 +130,34 @@ func sendJSON(req *request) (string, error) {
 	}
 
 	return resp.Message, nil
+}
+
+func sendListJson() (listPods, error) {
+
+	reqMade, err := http.NewRequest(http.MethodGet, urlList, nil)
+	if err != nil {
+		return listPods{}, err
+	}
+
+	reqMade.Header.Set("Accept", "application/json")
+
+	respMade, err := client.Do(reqMade)
+	if err != nil {
+		return listPods{}, err
+	}
+
+	var resp listPods
+
+	buf, err := io.ReadAll(respMade.Body)
+	if respMade.StatusCode != http.StatusOK {
+		return listPods{}, errors.New(string(buf))
+	}
+
+	defer respMade.Body.Close()
+
+	if err := json.Unmarshal(buf, &resp); err != nil {
+		return listPods{}, errors.New(err.Error())
+	}
+
+	return resp, nil
 }
