@@ -239,7 +239,6 @@ func (pd *PodSpec) deleteContainer() (string, error) {
 			return "", err
 		}
 
-		*pd = PodSpec{}
 	}
 
 	return pd.Name, nil
