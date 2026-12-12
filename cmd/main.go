@@ -48,7 +48,7 @@ func main() {
 
 		filepath := os.Args[3]
 		r := &request{File: filepath}
-		message, err := sendContainerJSON(r)
+		message, err := sendContainerJSON(r, "create")
 		if err != nil {
 			printError(err)
 			os.Exit(1)
@@ -77,7 +77,7 @@ func main() {
 		}
 		podName := os.Args[2]
 		r := &request{PodName: podName}
-		message, err := sendContainerJSON(r)
+		message, err := sendContainerJSON(r, "delete")
 		if err != nil {
 			printError(err)
 		}
@@ -98,12 +98,22 @@ func printError(err error) {
 	fmt.Fprintf(os.Stderr, "Err:%s", err.Error())
 }
 
-func sendContainerJSON(req *request) (string, error) {
+func sendContainerJSON(req *request, funcType string) (string, error) {
+
 	jsonData, err := json.Marshal(req)
 	if err != nil {
 		return "", err
 	}
-	reqMade, err := http.NewRequest(http.MethodPost, urlCreate, bytes.NewBuffer(jsonData))
+
+	var url string
+	switch funcType {
+	case "create":
+		url = urlCreate
+	case "delete":
+		url = urlDelete
+	}
+
+	reqMade, err := http.NewRequest(http.MethodPost, url, bytes.NewBuffer(jsonData))
 	if err != nil {
 		return "", err
 	}

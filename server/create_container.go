@@ -28,22 +28,19 @@ type (
 
 // get container spec from the manifest
 type containerSpec struct {
-	up             upStatus
-	down           downStatus
-	Name           string   `yaml:"name"`
-	Image          string   `yaml:"image"`
-	Commands       []string `yaml:"commands"`
-	Ports          []int    `yaml:"ports"`
-	containerSpace containerd.Container
-	containerTask  containerd.Task
-	containerCtx   context.Context
+	up       upStatus
+	down     downStatus
+	Name     string   `yaml:"name"`
+	Image    string   `yaml:"image"`
+	Commands []string `yaml:"commands"`
+	Ports    []int    `yaml:"ports"`
+	contID   string
 }
 
 type PodSpec struct {
-	Name                string           `yaml:"name"`
-	ContainerSpec       []*containerSpec `yaml:"containerSpec"`
-	pauseContainerSpace containerd.Container
-	pauseCtx            context.Context
+	Name          string           `yaml:"name"`
+	ContainerSpec []*containerSpec `yaml:"containerSpec"`
+	pauseContID   string
 }
 
 // Takes in the filepath, converts the yaml file to Go struct
@@ -109,8 +106,7 @@ func (pd *PodSpec) runPauseContainer() error {
 
 	defer client.Close()
 
-	pd.pauseContainerSpace = container
-	pd.pauseCtx = ctx
+	pd.pauseContID = contId
 
 	fmt.Println("Container created")
 
@@ -130,13 +126,18 @@ func (pd *PodSpec) createContainer() (string, error) {
 		fmt.Println("Creating container now...")
 
 		client, err := containerd.New(containerdSocket)
+		if err != nil {
+			return "", err
+		}
 
-		pauseContainer, err := client.LoadContainer(pd.pauseCtx, pd.pauseContainerSpace.ID())
+		ctx := namespaces.WithNamespace(context.Background(), namespace)
+
+		pauseContainer, err := client.LoadContainer(ctx, pd.pauseContID)
 		if err != nil {
 			spec[i].down = true
 			return "", err
 		}
-		pauseContainerTask, err := pauseContainer.Task(pd.pauseCtx, nil)
+		pauseContainerTask, err := pauseContainer.Task(ctx, nil)
 		if err != nil {
 			spec[i].down = true
 			return "", err
@@ -145,7 +146,6 @@ func (pd *PodSpec) createContainer() (string, error) {
 		pauseTaskIPCNamespace := fmt.Sprintf("/proc/%d/ns/ipc", pauseContainerTask.Pid())
 		pauseTaskNetNamespace := fmt.Sprintf("/proc/%d/ns/net", pauseContainerTask.Pid())
 
-		ctx := namespaces.WithNamespace(context.Background(), namespace)
 		fmt.Printf("Pulling %s....", spec[i].Image)
 		image, err := client.Pull(ctx, fmt.Sprintf("docker.io/library/%s", spec[i].Image), containerd.WithPullUnpack)
 		if err != nil {
@@ -189,9 +189,7 @@ func (pd *PodSpec) createContainer() (string, error) {
 
 		task.Start(ctx)
 		spec[i].up = true
-		spec[i].containerCtx = ctx
-		spec[i].containerSpace = container
-		spec[i].containerTask = task
+		spec[i].contID = contId
 
 		defer client.Close()
 
@@ -202,23 +200,45 @@ func (pd *PodSpec) createContainer() (string, error) {
 }
 
 func (pd *PodSpec) deleteContainer() (string, error) {
+	client, err := containerd.New(containerdSocket)
+	if err != nil {
+		return "", err
+	}
+	defer client.Close()
 
-	spec := pd.ContainerSpec
+	ctx := namespaces.WithNamespace(context.Background(), namespace)
 
-	for i := range spec {
-		if err := spec[i].containerTask.Kill(spec[i].containerCtx, syscall.SIGTERM); err != nil {
-			return "", err
-		}
+	ids := make([]string, 0, len(pd.ContainerSpec)+1)
+	for i := range pd.ContainerSpec {
+		ids = append(ids, pd.ContainerSpec[i].contID)
+	}
+	if pd.pauseContID != "" {
+		ids = append(ids, pd.pauseContID)
+	}
 
-		time.Sleep(time.Second * 5)
-
-		_, err := spec[i].containerTask.Delete(spec[i].containerCtx)
+	for _, contID := range ids {
+		container, err := client.LoadContainer(ctx, contID)
 		if err != nil {
 			return "", err
 		}
-		if err := spec[i].containerSpace.Delete(spec[i].containerCtx, containerd.WithSnapshotCleanup); err != nil {
+
+		task, err := container.Task(ctx, nil)
+		if err == nil {
+			if err := task.Kill(ctx, syscall.SIGTERM); err != nil {
+				return "", err
+			}
+
+			time.Sleep(time.Second * 5)
+
+			if _, err := task.Delete(ctx); err != nil {
+				return "", err
+			}
+		}
+
+		if err := container.Delete(ctx, containerd.WithSnapshotCleanup); err != nil {
 			return "", err
 		}
 	}
+
 	return pd.Name, nil
 }

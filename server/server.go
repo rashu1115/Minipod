@@ -139,6 +139,7 @@ func (p *activePod) deleteRequests(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, err.Error(), http.StatusNotFound)
 				return
 			}
+			p.pods = append(p.pods[:i], p.pods[i+1:]...)
 			w.WriteHeader(http.StatusOK)
 			res := &resp{Message: "Pod deleted successully", PodName: podName}
 			json.NewEncoder(w).Encode(&res)
