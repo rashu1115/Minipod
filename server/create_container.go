@@ -69,7 +69,7 @@ func (pd *PodSpec) runPauseContainer() error {
 
 	ctx := namespaces.WithNamespace(context.Background(), namespace)
 	fmt.Printf("Pulling %s....", pauseContainerImage)
-	image, err := client.Pull(ctx, "k8s.gcr.io/pause:3.10", containerd.WithPullUnpack)
+	image, err := client.Pull(ctx, pauseContainerImage, containerd.WithPullUnpack)
 	if err != nil {
 		return err
 	}
@@ -85,7 +85,7 @@ func (pd *PodSpec) runPauseContainer() error {
 		return err
 	}
 
-	task, err := container.NewTask(ctx, cio.NewCreator(cio.WithStdio))
+	task, err := container.NewTask(ctx, cio.NullIO)
 	if err != nil {
 		return err
 	}
@@ -121,14 +121,16 @@ func (pd *PodSpec) createContainer() (string, error) {
 	if len(spec) == 0 {
 		return "", errors.New("Spec is empty")
 	}
+
+	client, err := containerd.New(containerdSocket)
+	if err != nil {
+		return "", err
+	}
+	defer client.Close()
+
 	for i := range spec {
 
 		fmt.Println("Creating container now...")
-
-		client, err := containerd.New(containerdSocket)
-		if err != nil {
-			return "", err
-		}
 
 		ctx := namespaces.WithNamespace(context.Background(), namespace)
 
@@ -168,7 +170,7 @@ func (pd *PodSpec) createContainer() (string, error) {
 			return "", err
 		}
 
-		task, err := container.NewTask(ctx, cio.NewCreator(cio.WithStdio))
+		task, err := container.NewTask(ctx, cio.NullIO)
 		if err != nil {
 			spec[i].down = true
 			return "", err
@@ -190,8 +192,6 @@ func (pd *PodSpec) createContainer() (string, error) {
 		task.Start(ctx)
 		spec[i].up = true
 		spec[i].contID = contId
-
-		defer client.Close()
 
 		fmt.Println("Container created")
 	}
