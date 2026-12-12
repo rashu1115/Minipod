@@ -13,6 +13,7 @@ import (
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/oci"
+	"github.com/containerd/errdefs"
 	"github.com/opencontainers/runtime-spec/specs-go"
 	"go.yaml.in/yaml/v3"
 )
@@ -60,7 +61,7 @@ func readYAMLManifest(manifest string) (*PodSpec, error) {
 
 // Sets up the Pause container
 func (pd *PodSpec) runPauseContainer() error {
-	fmt.Println("Creating pause container now...")
+	fmt.Fprint(os.Stdout, "Creating pause container ...\n")
 	client, err := containerd.New(containerdSocket)
 
 	if err != nil {
@@ -68,7 +69,7 @@ func (pd *PodSpec) runPauseContainer() error {
 	}
 
 	ctx := namespaces.WithNamespace(context.Background(), namespace)
-	fmt.Printf("Pulling %s....", pauseContainerImage)
+	fmt.Fprintf(os.Stdout, "Pulling %s....\n", pauseContainerImage)
 	image, err := client.Pull(ctx, pauseContainerImage, containerd.WithPullUnpack)
 	if err != nil {
 		return err
@@ -108,8 +109,6 @@ func (pd *PodSpec) runPauseContainer() error {
 
 	pd.pauseContID = contId
 
-	fmt.Println("Container created")
-
 	return nil
 }
 
@@ -117,7 +116,6 @@ func (pd *PodSpec) runPauseContainer() error {
 // Network and IPC namespace
 func (pd *PodSpec) createContainer() (string, error) {
 	spec := pd.ContainerSpec
-	fmt.Println(len(spec))
 	if len(spec) == 0 {
 		return "", errors.New("Spec is empty")
 	}
@@ -129,8 +127,6 @@ func (pd *PodSpec) createContainer() (string, error) {
 	defer client.Close()
 
 	for i := range spec {
-
-		fmt.Println("Creating container now...")
 
 		ctx := namespaces.WithNamespace(context.Background(), namespace)
 
@@ -148,7 +144,7 @@ func (pd *PodSpec) createContainer() (string, error) {
 		pauseTaskIPCNamespace := fmt.Sprintf("/proc/%d/ns/ipc", pauseContainerTask.Pid())
 		pauseTaskNetNamespace := fmt.Sprintf("/proc/%d/ns/net", pauseContainerTask.Pid())
 
-		fmt.Printf("Pulling %s....", spec[i].Image)
+		fmt.Fprintf(os.Stdout, "Pulling Image %s....\n", spec[i].Image)
 		image, err := client.Pull(ctx, fmt.Sprintf("docker.io/library/%s", spec[i].Image), containerd.WithPullUnpack)
 		if err != nil {
 			spec[i].down = true
@@ -193,7 +189,7 @@ func (pd *PodSpec) createContainer() (string, error) {
 		spec[i].up = true
 		spec[i].contID = contId
 
-		fmt.Println("Container created")
+		fmt.Fprint(os.Stdout, "container created", "\n")
 	}
 
 	return pd.Name, nil
@@ -217,25 +213,36 @@ func (pd *PodSpec) deleteContainer() (string, error) {
 	}
 
 	for _, contID := range ids {
+		if contID == "" {
+			continue
+		}
+
 		container, err := client.LoadContainer(ctx, contID)
 		if err != nil {
+			if errdefs.IsNotFound(err) {
+				continue
+			}
 			return "", err
 		}
 
 		task, err := container.Task(ctx, nil)
 		if err == nil {
 			if err := task.Kill(ctx, syscall.SIGTERM); err != nil {
-				return "", err
+				if !errdefs.IsNotFound(err) {
+					return "", err
+				}
+			} else {
+				time.Sleep(time.Second * 5)
 			}
 
-			time.Sleep(time.Second * 5)
-
-			if _, err := task.Delete(ctx); err != nil {
+			if _, err := task.Delete(ctx); err != nil && !errdefs.IsNotFound(err) {
 				return "", err
 			}
+		} else if !errdefs.IsNotFound(err) {
+			return "", err
 		}
 
-		if err := container.Delete(ctx, containerd.WithSnapshotCleanup); err != nil {
+		if err := container.Delete(ctx, containerd.WithSnapshotCleanup); err != nil && !errdefs.IsNotFound(err) {
 			return "", err
 		}
 	}

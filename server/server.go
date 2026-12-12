@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -50,7 +51,7 @@ func main() {
 	http.HandleFunc("/pods/list", srv.listRequests)
 	http.HandleFunc("/pods/delete/", srv.deleteRequests)
 
-	fmt.Println("Server starting...")
+	log.Println("Server started...")
 	if err := http.Serve(socket, nil); err != nil {
 		fmt.Fprint(os.Stderr, err.Error())
 		os.Exit(1)
