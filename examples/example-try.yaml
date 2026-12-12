@@ -2,5 +2,5 @@ name: my-first-pod
 containerSpec:
   - name: test-1
     image: nginx:latest
-  - name: test-2
-    image: alpine:latest
+  # - name: test-2
+  #   image: alpine:latest

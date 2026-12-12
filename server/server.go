@@ -17,7 +17,6 @@ type request struct {
 
 type resp struct {
 	Message string `json:"msg"`
-	PodName string `json:"pod_name"`
 }
 
 type List struct {
@@ -91,7 +90,7 @@ func (p *activePod) createRequests(w http.ResponseWriter, r *http.Request) {
 	p.pods = append(p.pods, pd)
 
 	w.WriteHeader(http.StatusOK)
-	res := &resp{Message: "Pod created successully", PodName: podName}
+	res := &resp{Message: fmt.Sprintf("pod/%s created successully", podName)}
 	if err := json.NewEncoder(w).Encode(&res); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -141,7 +140,7 @@ func (p *activePod) deleteRequests(w http.ResponseWriter, r *http.Request) {
 			}
 			p.pods = append(p.pods[:i], p.pods[i+1:]...)
 			w.WriteHeader(http.StatusOK)
-			res := &resp{Message: "Pod deleted successully", PodName: podName}
+			res := &resp{Message: fmt.Sprintf("pod/%s deleted successully", podName)}
 			json.NewEncoder(w).Encode(&res)
 			return
 		}
