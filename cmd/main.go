@@ -81,7 +81,7 @@ func main() {
 		if err != nil {
 			printError(err)
 		}
-		fmt.Fprint(os.Stdout, message)
+		fmt.Fprint(os.Stdout, message, "\n")
 	}
 }
 
