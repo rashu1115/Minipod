@@ -67,7 +67,7 @@ func main() {
 		}
 		fmt.Fprintf(os.Stdout, "NAME\t\tREADY\t\tSTATUS\n")
 		for i := range l.Pods {
-			fmt.Fprintf(os.Stdout, "%s\t\t%d/%d\t\t%s\n", l.Pods[i].Name, l.Pods[i].Total, l.Pods[i].Ready, l.Pods[i].Status)
+			fmt.Fprintf(os.Stdout, "%s\t\t%d/%d\t\t%s\n", l.Pods[i].Name, l.Pods[i].Ready, l.Pods[i].Total, l.Pods[i].Status)
 		}
 
 	case "delete":
@@ -80,6 +80,7 @@ func main() {
 		message, err := sendContainerJSON(r, "delete")
 		if err != nil {
 			printError(err)
+			os.Exit(1)
 		}
 		fmt.Fprint(os.Stdout, message, "\n")
 	}

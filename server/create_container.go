@@ -238,7 +238,6 @@ func (pd *PodSpec) deleteContainer() (string, error) {
 		if err := container.Delete(ctx, containerd.WithSnapshotCleanup); err != nil {
 			return "", err
 		}
-
 	}
 
 	return pd.Name, nil
