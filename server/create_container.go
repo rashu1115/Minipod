@@ -67,6 +67,7 @@ func (pd *PodSpec) runPauseContainer() error {
 	if err != nil {
 		return err
 	}
+	defer client.Close()
 
 	ctx := namespaces.WithNamespace(context.Background(), namespace)
 	fmt.Fprintf(os.Stdout, "Pulling %s....\n", pauseContainerImage)
@@ -103,9 +104,9 @@ func (pd *PodSpec) runPauseContainer() error {
 		return nil
 	}()
 
-	task.Start(ctx)
-
-	defer client.Close()
+	if err := task.Start(ctx); err != nil {
+		return err
+	}
 
 	pd.pauseContID = contId
 
@@ -185,7 +186,10 @@ func (pd *PodSpec) createContainer() (string, error) {
 			return nil
 		}()
 
-		task.Start(ctx)
+		if err := task.Start(ctx); err != nil {
+			spec[i].down = true
+			return "", err
+		}
 		spec[i].up = true
 		spec[i].contID = contId
 

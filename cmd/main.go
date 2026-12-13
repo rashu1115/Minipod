@@ -39,6 +39,11 @@ type listPods struct {
 }
 
 func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprint(os.Stderr, "usage: minctl <create|list|delete>\n")
+		os.Exit(1)
+	}
+
 	switch os.Args[1] {
 	case "create":
 		if os.Args[2] != "--file" {
@@ -126,15 +131,17 @@ func sendContainerJSON(req *request, funcType string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	defer respMade.Body.Close()
 
 	var resp response
 
 	buf, err := io.ReadAll(respMade.Body)
+	if err != nil {
+		return "", err
+	}
 	if respMade.StatusCode != http.StatusOK {
 		return "", errors.New(string(buf))
 	}
-
-	defer respMade.Body.Close()
 
 	if err := json.Unmarshal(buf, &resp); err != nil {
 		return "", errors.New(err.Error())
@@ -156,15 +163,17 @@ func sendListJson() (listPods, error) {
 	if err != nil {
 		return listPods{}, err
 	}
+	defer respMade.Body.Close()
 
 	var resp listPods
 
 	buf, err := io.ReadAll(respMade.Body)
+	if err != nil {
+		return listPods{}, err
+	}
 	if respMade.StatusCode != http.StatusOK {
 		return listPods{}, errors.New(string(buf))
 	}
-
-	defer respMade.Body.Close()
 
 	if err := json.Unmarshal(buf, &resp); err != nil {
 		return listPods{}, errors.New(err.Error())
