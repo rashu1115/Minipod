@@ -14,26 +14,26 @@ A minimal Kubernetes Pod.
 ### Install the code:
 ```
 git clone https://github.com/rashu1115/Minipod.git
-go build -o=minipod sever/*
-go build -o=minctl cmd /*
+GOOS=<your-os-type> GOARCH=<your-arch-type> go build -o=minipod ./server/*
+GOOS=<your-os-type> GOARCH=<your-arch-type> go build -o=minctl ./cmd/*
 ```
 
 ### Run minpd socket:
 ```
-./minipod
+sudo ./minipod
 ```
 
 ### Create a pod using yaml file:
 ```
-./minctl create --file <yaml-file-path>
+sudo ./minctl create --file <yaml-file-path>
 ```
 
 ### List the running pods:
 ```
-./minctl list
+sudo ./minctl list
 ```
 
 ### Delete a Pod:
 ```
-./minctl delete <pod-name>
+sudo ./minctl delete <pod-name>
 ```
