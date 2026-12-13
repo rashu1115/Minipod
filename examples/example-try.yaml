@@ -1,4 +1,4 @@
-name: my-first-pod
+name: my-pod
 containerSpec:
   - name: test-1
     image: nginx:latest
