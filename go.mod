@@ -1,4 +1,4 @@
-module github.com/vak-rashu/minipod
+module github.com/rashu1115/minipod
 
 go 1.27.1
 
