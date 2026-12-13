@@ -9,13 +9,18 @@ A minimal Kubernetes Pod.
 - Takes the container details from the containerSpec from the yaml file. Creates those containers.
   Makes those containers shareable to the pause container.
 
+## Prerequisites
+- Linux with Go installed
+- `containerd` running at `/run/containerd/containerd.sock`
+
 ## Create your own Minipod👇
 
 ### Install the code:
 ```
 git clone https://github.com/rashu1115/Minipod.git
-GOOS=<your-os-type> GOARCH=<your-arch-type> go build -o=minipod ./server/*
-GOOS=<your-os-type> GOARCH=<your-arch-type> go build -o=minctl ./cmd/*
+cd Minipod
+go build -o=minipod ./server
+go build -o=minctl ./cmd
 ```
 
 ### Run minpd socket:
@@ -37,3 +42,9 @@ sudo ./minctl list
 ```
 sudo ./minctl delete <pod-name>
 ```
+
+## What's Next
+- Accurately track live running container counts and pod status in `minctl list` (currently does not reflect real-time container exits)
+- Add concurrency safety for shared pod state across concurrent requests
+- Wire `commands` and `ports` from YAML into the container OCI spec
+- Pod-to-pod networking (CNI / veth bridge)
