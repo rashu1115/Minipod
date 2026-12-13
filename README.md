@@ -29,6 +29,7 @@ sudo ./minipod
 ```
 
 ### Create a pod using yaml file:
+> Note: `minipod` uses a custom YAML schema—refer to [`./examples/example-try.yaml`](./examples/example-try.yaml) when writing your own manifest.
 ```
 sudo ./minctl create --file <yaml-file-path>
 ```
