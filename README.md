@@ -50,3 +50,4 @@ sudo ./minctl delete <pod-name>
 - Add concurrency safety for shared pod state across concurrent requests
 - Wire `commands` and `ports` from YAML into the container OCI spec
 - Pod-to-pod networking (CNI / veth bridge)
+- Able to run minipod as a non-root user
