@@ -45,9 +45,9 @@ sudo ./minctl delete <pod-name>
 ```
 
 ## What's Next🔮
-[] Support parsing multiple pods in a single YAML manifest (currently takes one pod per file)
-[] Accurately track live running container counts and pod status in `minctl list` (currently does not reflect real-time container exits)
-[] Add concurrency safety for shared pod state across concurrent requests
-[] Wire `commands` and `ports` from YAML into the container OCI spec
-[] Pod-to-pod networking (CNI / veth bridge)
-[] Able to run minipod as a non-root user
+- [ ] Support parsing multiple pods in a single YAML manifest (currently takes one pod per file)
+- [ ] Accurately track live running container counts and pod status in `minctl list` (currently does not reflect real-time container exits)
+- [ ] Add concurrency safety for shared pod state across concurrent requests
+- [ ] Wire `commands` and `ports` from YAML into the container OCI spec
+- [ ] Pod-to-pod networking (CNI / veth bridge)
+- [ ] Able to run minipod as a non-root user
